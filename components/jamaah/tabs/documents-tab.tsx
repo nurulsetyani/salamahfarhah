@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Circle, Clock, Eye, Loader2, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, CheckCircle2, Circle, Clock, Eye, Loader2, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
-import { deleteDocument, recordDocumentUpload } from "@/lib/actions/documents";
+import { deleteDocument, recordDocumentUpload, verifyDocument } from "@/lib/actions/documents";
 import { DOCUMENT_BUCKET, REQUIRED_DOCUMENT_TYPES, DOCUMENT_TYPE_LABEL } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,7 @@ function DocumentRow({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   async function handleFile(file: File) {
@@ -103,6 +104,19 @@ function DocumentRow({
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
+  async function handleVerify() {
+    if (!doc) return;
+    setVerifying(true);
+    const result = await verifyDocument(doc.id, jamaahId);
+    setVerifying(false);
+    if (!result.success) {
+      toast.error("Gagal memverifikasi", { description: result.message });
+      return;
+    }
+    toast.success(`${DOCUMENT_TYPE_LABEL[type]} ditandai lengkap`);
+    router.refresh();
+  }
+
   async function handleDelete() {
     if (!doc) return;
     const result = await deleteDocument(doc.id, doc.file_path, jamaahId);
@@ -146,6 +160,18 @@ function DocumentRow({
         {doc?.file_path && (
           <Button variant="ghost" size="icon-sm" onClick={handlePreview} aria-label="Lihat dokumen">
             <Eye />
+          </Button>
+        )}
+        {status === "menunggu_verifikasi" && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={handleVerify}
+            disabled={verifying}
+            className="text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+            aria-label="Tandai lengkap (terverifikasi)"
+          >
+            {verifying ? <Loader2 className="animate-spin" /> : <BadgeCheck />}
           </Button>
         )}
         <Button
