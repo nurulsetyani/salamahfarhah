@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CalendarDays, Loader2, Package, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarDays, Loader2, Package, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { createRegistration, updateRegistrationStatus } from "@/lib/actions/registrations";
@@ -38,13 +38,24 @@ interface RegistrationTabProps {
     package: { id: string; name: string; code: string; price: number; departure_date: string };
   };
   availablePackages: PackageOption[];
+  documentsComplete: boolean;
+  paymentComplete: boolean;
 }
 
-export function RegistrationTab({ jamaahId, registration, availablePackages }: RegistrationTabProps) {
+const GATED_STATUSES: RegistrationStatus[] = ["siap_berangkat", "selesai"];
+
+export function RegistrationTab({
+  jamaahId,
+  registration,
+  availablePackages,
+  documentsComplete,
+  paymentComplete,
+}: RegistrationTabProps) {
   const router = useRouter();
   const [selectedPackage, setSelectedPackage] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<RegistrationStatus | null>(null);
 
   async function handleRegister() {
     if (!selectedPackage) {
@@ -62,6 +73,15 @@ export function RegistrationTab({ jamaahId, registration, availablePackages }: R
     router.refresh();
   }
 
+  function requestStatusChange(status: RegistrationStatus) {
+    const isGated = GATED_STATUSES.includes(status) && (!documentsComplete || !paymentComplete);
+    if (isGated) {
+      setPendingStatus(status);
+      return;
+    }
+    handleStatusChange(status);
+  }
+
   async function handleStatusChange(status: RegistrationStatus) {
     if (!registration) return;
     const result = await updateRegistrationStatus(registration.id, jamaahId, status);
@@ -70,6 +90,7 @@ export function RegistrationTab({ jamaahId, registration, availablePackages }: R
       return;
     }
     toast.success("Status pendaftaran diperbarui");
+    setPendingStatus(null);
     router.refresh();
   }
 
@@ -152,7 +173,7 @@ export function RegistrationTab({ jamaahId, registration, availablePackages }: R
 
           {registration.status !== "batal" && (
             <div className="flex items-center gap-2">
-              <Select value={registration.status} onValueChange={(v) => handleStatusChange(v as RegistrationStatus)}>
+              <Select value={registration.status} onValueChange={(v) => requestStatusChange(v as RegistrationStatus)}>
                 <SelectTrigger className="w-44">
                   <SelectValue />
                 </SelectTrigger>
@@ -196,6 +217,42 @@ export function RegistrationTab({ jamaahId, registration, availablePackages }: R
             </Button>
             <Button variant="destructive" onClick={handleCancel}>
               <XCircle /> Batalkan Pendaftaran
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pendingStatus !== null} onOpenChange={(open) => !open && setPendingStatus(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-gold-600" /> Belum semua syarat terpenuhi
+            </DialogTitle>
+            <DialogDescription>
+              Jamaah akan ditandai &ldquo;{pendingStatus && REGISTRATION_STATUS_LABEL[pendingStatus]}&rdquo;, tapi:
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="-mt-2 space-y-1.5 text-sm text-charcoal-600">
+            {!documentsComplete && (
+              <li className="flex items-center gap-2">
+                <span className="size-1.5 rounded-full bg-destructive" /> Dokumen wajib belum lengkap
+              </li>
+            )}
+            {!paymentComplete && (
+              <li className="flex items-center gap-2">
+                <span className="size-1.5 rounded-full bg-destructive" /> Pembayaran belum lunas
+              </li>
+            )}
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingStatus(null)}>
+              Batal
+            </Button>
+            <Button
+              className="bg-maroon-700 text-ivory-50 hover:bg-maroon-600"
+              onClick={() => pendingStatus && handleStatusChange(pendingStatus)}
+            >
+              Lanjutkan Tetap
             </Button>
           </DialogFooter>
         </DialogContent>
