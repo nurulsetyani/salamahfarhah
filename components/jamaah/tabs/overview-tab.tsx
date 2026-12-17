@@ -1,10 +1,10 @@
 import { CalendarDays, FileCheck2, IdCard, Phone, Wallet } from "lucide-react";
 
 import type { JamaahDetail } from "@/lib/queries/jamaah";
-import { getCurrentRegistration, getPaymentSummary, getRequiredDocsCompletion } from "@/lib/jamaah-helpers";
+import { getPaymentSummary, getRequiredDocsCompletion } from "@/lib/jamaah-helpers";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { Progress } from "@/components/ui/progress";
-import { RegistrationStatusBadge } from "@/components/shared/status-badge";
+import { PaymentStatusBadge } from "@/components/shared/status-badge";
 
 function InfoRow({ icon: Icon, label, value }: { icon: typeof Phone; label: string; value: string }) {
   return (
@@ -21,7 +21,6 @@ function InfoRow({ icon: Icon, label, value }: { icon: typeof Phone; label: stri
 }
 
 export function OverviewTab({ jamaah }: { jamaah: JamaahDetail }) {
-  const registration = getCurrentRegistration(jamaah);
   const docs = getRequiredDocsCompletion(jamaah);
   const payment = getPaymentSummary(jamaah);
   const docsPct = docs.total > 0 ? Math.round((docs.completed / docs.total) * 100) : 0;
@@ -31,9 +30,9 @@ export function OverviewTab({ jamaah }: { jamaah: JamaahDetail }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-elevated">
         <h3 className="text-sm font-semibold text-charcoal-800">Data Ringkas</h3>
-        <InfoRow icon={IdCard} label="Nomor Paspor" value={jamaah.passport_number} />
-        <InfoRow icon={Phone} label="Nomor HP" value={jamaah.phone} />
-        <InfoRow icon={CalendarDays} label="Tanggal Lahir" value={formatDate(jamaah.date_of_birth)} />
+        <InfoRow icon={IdCard} label="Nomor Paspor" value={jamaah.passport_number ?? "—"} />
+        <InfoRow icon={Phone} label="Nomor HP" value={jamaah.phone ?? "—"} />
+        <InfoRow icon={CalendarDays} label="Tanggal Lahir" value={formatDate(jamaah.birth_date)} />
       </div>
 
       <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-elevated">
@@ -56,18 +55,17 @@ export function OverviewTab({ jamaah }: { jamaah: JamaahDetail }) {
           <h3 className="flex items-center gap-2 text-sm font-semibold text-charcoal-800">
             <Wallet className="size-4 text-charcoal-400" /> Pembayaran
           </h3>
-          {registration && <RegistrationStatusBadge status={registration.status} />}
+          <PaymentStatusBadge status={jamaah.payment_status} />
         </div>
-        {registration ? (
-          <>
-            <Progress value={payPct} className="h-1.5" />
-            <p className="text-xs text-charcoal-500">
-              {formatCurrency(payment.paid)}{" "}
-              <span className="text-charcoal-400">/ {formatCurrency(payment.price)}</span>
-            </p>
-          </>
-        ) : (
-          <p className="text-xs text-charcoal-400">Belum terdaftar pada paket manapun.</p>
+        <Progress value={payPct} className="h-1.5" />
+        <p className="text-xs text-charcoal-500">
+          {formatCurrency(payment.paid)}{" "}
+          <span className="text-charcoal-400">/ {formatCurrency(payment.price)}</span>
+        </p>
+        {payment.pending > 0 && (
+          <p className="text-xs text-gold-700">
+            {formatCurrency(payment.pending)} menunggu verifikasi
+          </p>
         )}
       </div>
     </div>

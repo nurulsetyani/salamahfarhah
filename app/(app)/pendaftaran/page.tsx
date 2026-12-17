@@ -55,7 +55,7 @@ export default async function PendaftaranPage({ searchParams }: PendaftaranPageP
           description={
             hasFilters
               ? "Coba ubah kata kunci pencarian atau filter status."
-              : "Daftarkan jamaah ke paket umrah melalui halaman detail jamaah."
+              : "Tambahkan jamaah dan pilih paket umrahnya untuk membuat pendaftaran."
           }
           actionLabel={hasFilters ? undefined : "Lihat Jamaah"}
           actionHref={hasFilters ? undefined : "/jamaah"}
@@ -72,7 +72,8 @@ export default async function PendaftaranPage({ searchParams }: PendaftaranPageP
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-charcoal-800">{r.jamaah.full_name}</p>
                   <p className="mt-0.5 truncate text-xs text-charcoal-400">
-                    {r.package.name} &middot; Berangkat {formatDateLong(r.package.departure_date)}
+                    {r.package?.name ?? "—"}
+                    {r.package?.departure_date && <> &middot; Berangkat {formatDateLong(r.package.departure_date)}</>}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">

@@ -3,46 +3,58 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/actions/jamaah";
+import { describeDbError } from "@/lib/db-errors";
 import type { RegistrationStatus } from "@/types/database";
 
-export async function createRegistration(jamaahId: string, packageId: string): Promise<ActionResult> {
-  try {
-    const supabase = await createClient();
-    const { error } = await supabase
-      .from("registrations")
-      .insert({ jamaah_id: jamaahId, package_id: packageId, status: "terdaftar" });
+// Pendaftaran disimpan langsung di baris jamaah (package_id + registration_status).
 
-    if (error) {
-      if (error.code === "23505") {
-        return { success: false, message: "Jamaah sudah terdaftar pada paket ini." };
-      }
-      return { success: false, message: error.message };
-    }
-
-    revalidatePath(`/jamaah/${jamaahId}`);
-    revalidatePath("/pendaftaran");
-    revalidatePath("/dashboard");
-    return { success: true };
-  } catch {
-    return { success: false, message: "Gagal mendaftarkan jamaah ke paket." };
-  }
+function revalidateRegistration(jamaahId: string) {
+  revalidatePath(`/jamaah/${jamaahId}`);
+  revalidatePath("/jamaah");
+  revalidatePath("/pendaftaran");
+  revalidatePath("/paket", "layout");
+  revalidatePath("/dashboard");
 }
 
 export async function updateRegistrationStatus(
-  registrationId: string,
   jamaahId: string,
   status: RegistrationStatus,
 ): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.from("registrations").update({ status }).eq("id", registrationId);
-    if (error) return { success: false, message: error.message };
+    const { data, error } = await supabase
+      .from("jamaah")
+      .update({ registration_status: status })
+      .eq("id", jamaahId)
+      .select("id");
+    if (error) return { success: false, message: describeDbError(error) };
+    if (!data || data.length === 0) {
+      return { success: false, message: "Akun Anda tidak memiliki izin untuk perubahan ini." };
+    }
 
-    revalidatePath(`/jamaah/${jamaahId}`);
-    revalidatePath("/pendaftaran");
-    revalidatePath("/dashboard");
+    revalidateRegistration(jamaahId);
     return { success: true };
   } catch {
     return { success: false, message: "Gagal memperbarui status pendaftaran." };
+  }
+}
+
+export async function changePackage(jamaahId: string, packageId: string): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("jamaah")
+      .update({ package_id: packageId })
+      .eq("id", jamaahId)
+      .select("id");
+    if (error) return { success: false, message: describeDbError(error) };
+    if (!data || data.length === 0) {
+      return { success: false, message: "Akun Anda tidak memiliki izin untuk perubahan ini." };
+    }
+
+    revalidateRegistration(jamaahId);
+    return { success: true };
+  } catch {
+    return { success: false, message: "Gagal memindahkan paket." };
   }
 }

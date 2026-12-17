@@ -22,7 +22,7 @@ export default async function PaketDetailPage({ params }: PaketDetailPageProps) 
 
   if (!pkg) notFound();
 
-  const activeRegistrants = registrants.filter((r) => r.status !== "batal");
+  const activeRegistrants = registrants.filter((r) => r.status !== "cancelled");
 
   return (
     <div className="space-y-6">
@@ -66,7 +66,9 @@ export default async function PaketDetailPage({ params }: PaketDetailPageProps) 
             <p className="flex items-center gap-1.5 text-xs text-charcoal-400">
               <Clock className="size-3.5" /> Durasi
             </p>
-            <p className="mt-1 text-sm font-medium text-charcoal-800">{pkg.duration} hari</p>
+            <p className="mt-1 text-sm font-medium text-charcoal-800">
+              {pkg.duration_days ? `${pkg.duration_days} hari` : "—"}
+            </p>
           </div>
           <div>
             <p className="text-xs text-charcoal-400">Harga Paket</p>
@@ -90,19 +92,19 @@ export default async function PaketDetailPage({ params }: PaketDetailPageProps) 
           <EmptyState
             icon={Users}
             title="Belum ada jamaah terdaftar"
-            description="Daftarkan jamaah ke paket ini melalui halaman detail jamaah."
+            description="Tambahkan jamaah dan pilih paket ini pada form jamaah."
           />
         ) : (
           <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-elevated">
             {registrants.map((r) => (
               <Link
-                key={r.registrationId}
+                key={r.jamaahId}
                 href={`/jamaah/${r.jamaahId}`}
                 className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/60"
               >
                 <div>
                   <p className="text-sm font-medium text-charcoal-800">{r.fullName}</p>
-                  <p className="mt-0.5 text-xs text-charcoal-400">{r.phone}</p>
+                  <p className="mt-0.5 text-xs text-charcoal-400">{r.phone ?? "—"}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <RegistrationStatusBadge status={r.status} />

@@ -1,30 +1,28 @@
 import { Banknote, Receipt } from "lucide-react";
 
 import type { JamaahDetail } from "@/lib/queries/jamaah";
-import { getCurrentRegistration, getPaymentSummary } from "@/lib/jamaah-helpers";
+import { getPaymentSummary } from "@/lib/jamaah-helpers";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { getPaymentStatus, PAYMENT_METHOD_LABEL } from "@/lib/constants";
+import { PAYMENT_METHOD_LABEL } from "@/lib/constants";
 import { Progress } from "@/components/ui/progress";
-import { PaymentStatusBadge } from "@/components/shared/status-badge";
+import { PaymentRecordStatusBadge, PaymentStatusBadge } from "@/components/shared/status-badge";
 import { AddPaymentDialog } from "@/components/payments/add-payment-dialog";
+import { PaymentReviewButtons } from "@/components/payments/payment-review-buttons";
 import { EmptyState } from "@/components/shared/empty-state";
 
 export function PaymentsTab({ jamaah }: { jamaah: JamaahDetail }) {
-  const registration = getCurrentRegistration(jamaah);
-
-  if (!registration) {
+  if (!jamaah.package) {
     return (
       <EmptyState
         icon={Banknote}
-        title="Belum ada paket terdaftar"
-        description="Daftarkan jamaah ke paket umrah terlebih dahulu untuk mulai mencatat pembayaran."
+        title="Paket tidak ditemukan"
+        description="Paket jamaah ini tidak dapat dibaca. Periksa tab Pendaftaran."
       />
     );
   }
 
-  const { price, paid, remaining, payments } = getPaymentSummary(jamaah);
+  const { price, paid, pending, remaining, payments } = getPaymentSummary(jamaah);
   const pct = price > 0 ? Math.min(100, Math.round((paid / price) * 100)) : 0;
-  const status = getPaymentStatus(paid, price);
   const sortedPayments = [...payments].sort(
     (a, b) => new Date(b.payment_date).getTime() - new Date(a.payment_date).getTime(),
   );
@@ -47,7 +45,7 @@ export function PaymentsTab({ jamaah }: { jamaah: JamaahDetail }) {
               <p className="mt-1 font-display text-xl text-maroon-700">{formatCurrency(remaining)}</p>
             </div>
           </div>
-          <PaymentStatusBadge status={status} />
+          <PaymentStatusBadge status={jamaah.payment_status} />
         </div>
 
         <div className="mt-5 flex items-center gap-3">
@@ -55,8 +53,17 @@ export function PaymentsTab({ jamaah }: { jamaah: JamaahDetail }) {
           <span className="shrink-0 text-xs font-medium text-charcoal-500">{pct}%</span>
         </div>
 
-        <div className="mt-5 flex justify-end">
-          <AddPaymentDialog registrationId={registration.id} jamaahId={jamaah.id} remaining={remaining} />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-charcoal-400">
+            {pending > 0
+              ? `${formatCurrency(pending)} menunggu verifikasi. Hanya pembayaran terverifikasi yang dihitung.`
+              : "Hanya pembayaran terverifikasi yang dihitung."}
+          </p>
+          <AddPaymentDialog
+            jamaahId={jamaah.id}
+            packageId={jamaah.package.id}
+            remaining={Math.max(0, remaining - pending)}
+          />
         </div>
       </div>
 
@@ -72,14 +79,21 @@ export function PaymentsTab({ jamaah }: { jamaah: JamaahDetail }) {
         ) : (
           <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-elevated">
             {sortedPayments.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
-                <div>
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-charcoal-800">{formatCurrency(p.amount)}</p>
                   <p className="mt-0.5 text-xs text-charcoal-400">
-                    {formatDate(p.payment_date)} &middot; {PAYMENT_METHOD_LABEL[p.payment_method as keyof typeof PAYMENT_METHOD_LABEL]}
+                    {formatDate(p.payment_date)} &middot; {PAYMENT_METHOD_LABEL[p.payment_method]}
+                    {p.reference_number && <> &middot; Ref. {p.reference_number}</>}
                   </p>
+                  {p.notes && <p className="mt-0.5 truncate text-xs text-charcoal-400">{p.notes}</p>}
                 </div>
-                {p.notes && <p className="max-w-[45%] truncate text-xs text-charcoal-400">{p.notes}</p>}
+                <div className="flex shrink-0 items-center gap-2">
+                  <PaymentRecordStatusBadge status={p.status} />
+                  {p.status === "pending" && (
+                    <PaymentReviewButtons paymentId={p.id} jamaahId={jamaah.id} />
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -2,12 +2,17 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, CheckCircle2, Circle, Clock, Eye, Loader2, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, CheckCircle2, Circle, Clock, Eye, Loader2, Trash2, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
-import { deleteDocument, recordDocumentUpload, verifyDocument } from "@/lib/actions/documents";
-import { DOCUMENT_BUCKET, REQUIRED_DOCUMENT_TYPES, DOCUMENT_TYPE_LABEL } from "@/lib/constants";
+import { deleteDocument, recordDocumentUpload, rejectDocument, verifyDocument } from "@/lib/actions/documents";
+import {
+  DISPLAYED_DOCUMENT_TYPES,
+  DOCUMENT_BUCKET,
+  DOCUMENT_TYPE_LABEL,
+  REQUIRED_DOCUMENT_TYPES,
+} from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { DocumentStatusBadge } from "@/components/shared/status-badge";
@@ -33,8 +38,9 @@ interface DocRow {
 }
 
 function statusIcon(status: DocumentStatus) {
-  if (status === "lengkap") return <CheckCircle2 className="size-4 text-emerald-600" />;
-  if (status === "menunggu_verifikasi") return <Clock className="size-4 text-gold-600" />;
+  if (status === "verified") return <CheckCircle2 className="size-4 text-emerald-600" />;
+  if (status === "uploaded") return <Clock className="size-4 text-gold-600" />;
+  if (status === "rejected") return <XCircle className="size-4 text-destructive" />;
   return <Circle className="size-4 text-charcoal-300" />;
 }
 
@@ -50,7 +56,7 @@ function DocumentRow({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [reviewing, setReviewing] = useState<"verify" | "reject" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   async function handleFile(file: File) {
@@ -104,16 +110,23 @@ function DocumentRow({
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
-  async function handleVerify() {
+  async function handleReview(action: "verify" | "reject") {
     if (!doc) return;
-    setVerifying(true);
-    const result = await verifyDocument(doc.id, jamaahId);
-    setVerifying(false);
+    setReviewing(action);
+    const result =
+      action === "verify" ? await verifyDocument(doc.id, jamaahId) : await rejectDocument(doc.id, jamaahId);
+    setReviewing(null);
     if (!result.success) {
-      toast.error("Gagal memverifikasi", { description: result.message });
+      toast.error(action === "verify" ? "Gagal memverifikasi" : "Gagal menolak", {
+        description: result.message,
+      });
       return;
     }
-    toast.success(`${DOCUMENT_TYPE_LABEL[type]} ditandai lengkap`);
+    toast.success(
+      action === "verify"
+        ? `${DOCUMENT_TYPE_LABEL[type]} ditandai lengkap`
+        : `${DOCUMENT_TYPE_LABEL[type]} ditolak`,
+    );
     router.refresh();
   }
 
@@ -129,7 +142,8 @@ function DocumentRow({
     router.refresh();
   }
 
-  const status = doc?.status ?? "belum_upload";
+  const status = doc?.status ?? "missing";
+  const required = REQUIRED_DOCUMENT_TYPES.includes(type);
 
   return (
     <div className="flex items-center gap-4 px-5 py-4">
@@ -137,7 +151,10 @@ function DocumentRow({
         {statusIcon(status)}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-charcoal-800">{DOCUMENT_TYPE_LABEL[type]}</p>
+        <p className="text-sm font-medium text-charcoal-800">
+          {DOCUMENT_TYPE_LABEL[type]}
+          {!required && <span className="ml-1.5 text-xs font-normal text-charcoal-400">(opsional)</span>}
+        </p>
         <p className="mt-0.5 text-xs text-charcoal-400">
           {doc?.uploaded_at ? `Diunggah ${formatDate(doc.uploaded_at)}` : "Belum ada file"}
         </p>
@@ -162,17 +179,31 @@ function DocumentRow({
             <Eye />
           </Button>
         )}
-        {status === "menunggu_verifikasi" && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={handleVerify}
-            disabled={verifying}
-            className="text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
-            aria-label="Tandai lengkap (terverifikasi)"
-          >
-            {verifying ? <Loader2 className="animate-spin" /> : <BadgeCheck />}
-          </Button>
+        {status === "uploaded" && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => handleReview("verify")}
+              disabled={reviewing !== null}
+              className="text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+              aria-label="Tandai lengkap (terverifikasi)"
+              title="Tandai lengkap"
+            >
+              {reviewing === "verify" ? <Loader2 className="animate-spin" /> : <BadgeCheck />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => handleReview("reject")}
+              disabled={reviewing !== null}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              aria-label="Tolak dokumen"
+              title="Tolak dokumen"
+            >
+              {reviewing === "reject" ? <Loader2 className="animate-spin" /> : <XCircle />}
+            </Button>
+          </>
         )}
         <Button
           variant="ghost"
@@ -223,7 +254,7 @@ export function DocumentsTab({ jamaahId, documents }: { jamaahId: string; docume
 
   return (
     <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-elevated">
-      {REQUIRED_DOCUMENT_TYPES.map((type) => (
+      {DISPLAYED_DOCUMENT_TYPES.map((type) => (
         <DocumentRow key={type} jamaahId={jamaahId} type={type} doc={byType.get(type)} />
       ))}
     </div>

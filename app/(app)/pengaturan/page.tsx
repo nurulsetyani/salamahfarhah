@@ -4,13 +4,14 @@ import { UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { getInitials } from "@/lib/format";
+import { getUserRoleLabel } from "@/lib/constants";
 import { ProfileNameForm } from "@/components/settings/profile-name-form";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 
 export const metadata: Metadata = { title: "Pengaturan — Safar Tour" };
 
 export default async function PengaturanPage() {
-  let profile = { full_name: "Staf Safar Tour", email: "staf@safartour.com", role: "staff" };
+  let profile = { full_name: "Staf Safar Tour", email: "staf@safartour.com", role: "admin" };
 
   try {
     const supabase = await createClient();
@@ -45,7 +46,7 @@ export default async function PengaturanPage() {
           </Avatar>
           <div>
             <p className="text-sm font-medium text-charcoal-800">{profile.email}</p>
-            <p className="text-xs capitalize text-charcoal-400">{profile.role}</p>
+            <p className="text-xs text-charcoal-400">{getUserRoleLabel(profile.role)}</p>
           </div>
         </div>
         <ProfileNameForm initialName={profile.full_name} />

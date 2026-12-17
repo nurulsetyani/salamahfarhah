@@ -24,12 +24,12 @@ export function PackageCard({ pkg }: { pkg: PackageRow }) {
 
       <div className="flex items-center gap-2 text-sm text-charcoal-500">
         <CalendarDays className="size-3.5 text-charcoal-400" />
-        {formatDateLong(pkg.departure_date)}
+        {pkg.departure_date ? formatDateLong(pkg.departure_date) : "Tanggal belum ditentukan"}
       </div>
 
       <div className="flex items-center gap-2 text-sm text-charcoal-500">
         <MapPin className="size-3.5 text-charcoal-400" />
-        {pkg.duration} hari
+        {pkg.duration_days ? `${pkg.duration_days} hari` : "Durasi belum ditentukan"}
       </div>
 
       <p className="font-display text-xl text-maroon-700">{formatCurrency(pkg.price)}</p>

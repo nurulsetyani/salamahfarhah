@@ -1,11 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
-import { REQUIRED_DOCUMENT_TYPES, getOverallStatus, getPaymentStatus } from "@/lib/constants";
+import { OVERALL_STATUS_MEMBERS, REQUIRED_DOCUMENT_TYPES, getOverallStatus } from "@/lib/constants";
 import type {
   DocumentStatus,
   DocumentType,
   Jamaah,
   OverallStatus,
+  Package,
+  Payment,
   PaymentStatus,
   RegistrationStatus,
 } from "@/types/database";
@@ -15,66 +17,58 @@ export const PAGE_SIZE = 10;
 export interface JamaahRow {
   id: string;
   full_name: string;
-  passport_number: string;
-  phone: string;
-  photo_url: string | null;
+  passport_number: string | null;
+  phone: string | null;
   package_name: string | null;
-  registration_status: RegistrationStatus | null;
+  registration_status: RegistrationStatus;
   documentStatus: "lengkap" | "belum_lengkap";
   paymentStatus: PaymentStatus;
   overallStatus: OverallStatus;
 }
 
-interface RawRegistration {
-  id: string;
-  status: RegistrationStatus;
-  registered_at: string;
-  package: { name: string; price: number } | { name: string; price: number }[] | null;
-  payments: { amount: number }[] | null;
-}
-
 interface RawJamaahRow {
   id: string;
   full_name: string;
-  passport_number: string;
-  phone: string;
-  photo_url: string | null;
+  passport_number: string | null;
+  phone: string | null;
+  registration_status: RegistrationStatus;
+  payment_status: PaymentStatus;
+  package: { name: string } | { name: string }[] | null;
   documents: { document_type: DocumentType; status: DocumentStatus }[] | null;
-  registrations: RawRegistration[] | null;
 }
 
-function pickPackage(pkg: RawRegistration["package"]) {
-  return Array.isArray(pkg) ? pkg[0] : pkg;
+/** Supabase bisa mengembalikan relasi to-one sebagai objek atau array; ambil satu objek. */
+export function pickOne<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+export function hasCompleteDocuments(
+  documents: { document_type: DocumentType; status: DocumentStatus }[] | null | undefined,
+) {
+  const verified = new Set(
+    (documents ?? []).filter((d) => d.status === "verified").map((d) => d.document_type),
+  );
+  return REQUIRED_DOCUMENT_TYPES.every((t) => verified.has(t));
 }
 
 function mapRow(row: RawJamaahRow): JamaahRow {
-  const registration = [...(row.registrations ?? [])].sort(
-    (a, b) => new Date(b.registered_at).getTime() - new Date(a.registered_at).getTime(),
-  )[0];
-
-  const completedDocs = new Set(
-    (row.documents ?? []).filter((d) => d.status === "lengkap").map((d) => d.document_type),
-  );
-  const documentStatus = REQUIRED_DOCUMENT_TYPES.every((t) => completedDocs.has(t))
-    ? "lengkap"
-    : "belum_lengkap";
-
-  const pkg = registration ? pickPackage(registration.package) : null;
-  const totalPaid = (registration?.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
-  const paymentStatus = getPaymentStatus(totalPaid, pkg?.price ?? 0);
-
   return {
     id: row.id,
     full_name: row.full_name,
     passport_number: row.passport_number,
     phone: row.phone,
-    photo_url: row.photo_url,
-    package_name: pkg?.name ?? null,
-    registration_status: registration?.status ?? null,
-    documentStatus,
-    paymentStatus,
-    overallStatus: getOverallStatus(registration?.status ?? null),
+    package_name: pickOne(row.package)?.name ?? null,
+    registration_status: row.registration_status,
+    documentStatus: hasCompleteDocuments(row.documents) ? "lengkap" : "belum_lengkap",
+    paymentStatus: row.payment_status,
+    overallStatus: getOverallStatus(row.registration_status),
   };
+}
+
+/** Membuang karakter yang punya arti khusus di filter `or()` PostgREST. */
+export function sanitizeSearch(value: string) {
+  return value.replace(/[%,()*\\]/g, " ").trim();
 }
 
 export interface ListJamaahParams {
@@ -104,29 +98,26 @@ export async function listJamaah(params: ListJamaahParams = {}): Promise<ListJam
     let query = supabase
       .from("jamaah")
       .select(
-        `id, full_name, passport_number, phone, photo_url,
-         documents(document_type, status),
-         registrations(id, status, registered_at, package:packages(name, price), payments(amount))`,
+        `id, full_name, passport_number, phone, registration_status, payment_status,
+         package:packages(name),
+         documents:jamaah_documents(document_type, status)`,
         { count: "exact" },
       )
       .order("created_at", { ascending: false });
 
-    if (params.search) {
-      const q = params.search.trim();
-      query = query.or(
-        `full_name.ilike.%${q}%,passport_number.ilike.%${q}%,phone.ilike.%${q}%`,
-      );
+    const q = params.search ? sanitizeSearch(params.search) : "";
+    if (q) {
+      query = query.or(`full_name.ilike.%${q}%,passport_number.ilike.%${q}%,phone.ilike.%${q}%`);
+    }
+
+    if (params.status && params.status !== "semua" && OVERALL_STATUS_MEMBERS[params.status]) {
+      query = query.in("registration_status", OVERALL_STATUS_MEMBERS[params.status]);
     }
 
     const { data, count, error } = await query.range(from, to);
     if (error) throw error;
 
-    let rows = (data ?? []).map((r) => mapRow(r as unknown as RawJamaahRow));
-
-    if (params.status && params.status !== "semua") {
-      rows = rows.filter((r) => r.overallStatus === params.status);
-    }
-
+    const rows = (data ?? []).map((r) => mapRow(r as unknown as RawJamaahRow));
     const total = count ?? rows.length;
     return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
   } catch {
@@ -146,15 +137,25 @@ export async function getJamaahById(id: string): Promise<Jamaah | null> {
   }
 }
 
+export type JamaahDetailPackage = Pick<
+  Package,
+  "id" | "name" | "code" | "price" | "departure_date" | "status"
+>;
+
 export interface JamaahDetail extends Jamaah {
-  registrations: {
+  package: JamaahDetailPackage | null;
+  payments: Pick<
+    Payment,
+    "id" | "amount" | "payment_date" | "payment_method" | "reference_number" | "status" | "notes"
+  >[];
+  documents: {
     id: string;
-    status: RegistrationStatus;
-    registered_at: string;
-    package: { id: string; name: string; code: string; price: number; departure_date: string };
-    payments: { id: string; amount: number; payment_date: string; payment_method: string; notes: string | null }[];
+    document_type: DocumentType;
+    status: DocumentStatus;
+    file_path: string | null;
+    notes: string | null;
+    uploaded_at: string | null;
   }[];
-  documents: { id: string; document_type: DocumentType; status: DocumentStatus; file_path: string | null; notes: string | null; uploaded_at: string | null }[];
 }
 
 export async function getJamaahDetail(id: string): Promise<JamaahDetail | null> {
@@ -165,10 +166,9 @@ export async function getJamaahDetail(id: string): Promise<JamaahDetail | null> 
       .from("jamaah")
       .select(
         `*,
-         documents(id, document_type, status, file_path, notes, uploaded_at),
-         registrations(id, status, registered_at,
-           package:packages(id, name, code, price, departure_date),
-           payments(id, amount, payment_date, payment_method, notes))`,
+         package:packages(id, name, code, price, departure_date, status),
+         documents:jamaah_documents(id, document_type, status, file_path, notes, uploaded_at),
+         payments(id, amount, payment_date, payment_method, reference_number, status, notes)`,
       )
       .eq("id", id)
       .maybeSingle();
@@ -176,14 +176,15 @@ export async function getJamaahDetail(id: string): Promise<JamaahDetail | null> 
     if (error) throw error;
     if (!data) return null;
 
-    const registrations = (data.registrations ?? []).map(
-      (r: { package: unknown } & Record<string, unknown>) => ({
-        ...r,
-        package: Array.isArray(r.package) ? r.package[0] : r.package,
-      }),
-    );
-
-    return { ...data, registrations } as unknown as JamaahDetail;
+    return {
+      ...data,
+      package: pickOne(data.package),
+      documents: data.documents ?? [],
+      payments: (data.payments ?? []).map((p: { amount: number | string }) => ({
+        ...p,
+        amount: Number(p.amount),
+      })),
+    } as unknown as JamaahDetail;
   } catch {
     return null;
   }

@@ -5,6 +5,7 @@ import { ChevronLeft } from "lucide-react";
 
 import { getJamaahById } from "@/lib/queries/jamaah";
 import { JamaahForm } from "@/components/jamaah/jamaah-form";
+import { listPackagesForSelect } from "@/lib/queries/packages";
 
 export const metadata: Metadata = { title: "Edit Jamaah — Safar Tour" };
 
@@ -17,6 +18,8 @@ export default async function EditJamaahPage({ params }: EditJamaahPageProps) {
   const jamaah = await getJamaahById(id);
 
   if (!jamaah) notFound();
+
+  const packages = await listPackagesForSelect(jamaah.package_id);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -31,7 +34,7 @@ export default async function EditJamaahPage({ params }: EditJamaahPageProps) {
         <p className="mt-1 text-sm text-charcoal-500">Perbarui data {jamaah.full_name}.</p>
       </div>
 
-      <JamaahForm jamaah={jamaah} />
+      <JamaahForm jamaah={jamaah} packages={packages} />
     </div>
   );
 }

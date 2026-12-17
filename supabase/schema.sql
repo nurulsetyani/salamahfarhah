@@ -1,4 +1,9 @@
 -- =====================================================================
+-- PERINGATAN: skema lama (MVP). TIDAK sesuai dengan database Supabase
+-- "salamahfarhah" yang dipakai aplikasi sekarang. Jangan dijalankan ke
+-- project tersebut. Lihat README bagian "Database Supabase".
+-- =====================================================================
+-- =====================================================================
 -- SAFAR TOUR — Umrah Management System
 -- Database schema for Supabase (PostgreSQL)
 -- Run this once against a fresh Supabase project (SQL Editor > New query)

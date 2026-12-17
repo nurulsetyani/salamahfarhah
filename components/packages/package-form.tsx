@@ -37,8 +37,8 @@ export function PackageForm({ pkg }: { pkg?: Package }) {
       ? {
           name: pkg.name,
           code: pkg.code,
-          departure_date: pkg.departure_date,
-          return_date: pkg.return_date,
+          departure_date: pkg.departure_date ?? "",
+          return_date: pkg.return_date ?? "",
           price: pkg.price,
           quota: pkg.quota,
           status: pkg.status,

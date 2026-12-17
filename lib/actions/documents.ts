@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/actions/jamaah";
+import { describeDbError } from "@/lib/db-errors";
 import { DOCUMENT_BUCKET } from "@/lib/constants";
 import type { DocumentType } from "@/types/database";
 
@@ -16,7 +17,7 @@ export async function recordDocumentUpload(
     const supabase = await createClient();
 
     const { data: existing } = await supabase
-      .from("documents")
+      .from("jamaah_documents")
       .select("id, file_path")
       .eq("jamaah_id", jamaahId)
       .eq("document_type", documentType)
@@ -31,15 +32,15 @@ export async function recordDocumentUpload(
       jamaah_id: jamaahId,
       document_type: documentType,
       file_path: filePath,
-      status: "menunggu_verifikasi" as const,
+      status: "uploaded" as const,
       uploaded_at: new Date().toISOString(),
     };
 
     const { error } = existing
-      ? await supabase.from("documents").update(payload).eq("id", existing.id)
-      : await supabase.from("documents").insert(payload);
+      ? await supabase.from("jamaah_documents").update(payload).eq("id", existing.id)
+      : await supabase.from("jamaah_documents").insert(payload);
 
-    if (error) return { success: false, message: error.message };
+    if (error) return { success: false, message: describeDbError(error) };
 
     revalidatePath(`/jamaah/${jamaahId}`);
     revalidatePath("/dashboard");
@@ -52,8 +53,8 @@ export async function recordDocumentUpload(
 export async function verifyDocument(documentId: string, jamaahId: string): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.from("documents").update({ status: "lengkap" }).eq("id", documentId);
-    if (error) return { success: false, message: error.message };
+    const { error } = await supabase.from("jamaah_documents").update({ status: "verified" }).eq("id", documentId);
+    if (error) return { success: false, message: describeDbError(error) };
 
     revalidatePath(`/jamaah/${jamaahId}`);
     revalidatePath("/dashboard");
@@ -71,10 +72,10 @@ export async function updateDocumentNotes(
   try {
     const supabase = await createClient();
     const { error } = await supabase
-      .from("documents")
+      .from("jamaah_documents")
       .update({ notes: notes || null })
       .eq("id", documentId);
-    if (error) return { success: false, message: error.message };
+    if (error) return { success: false, message: describeDbError(error) };
 
     revalidatePath(`/jamaah/${jamaahId}`);
     return { success: true };
@@ -96,16 +97,33 @@ export async function deleteDocument(
     }
 
     const { error } = await supabase
-      .from("documents")
-      .update({ file_path: null, status: "belum_upload", uploaded_at: null })
+      .from("jamaah_documents")
+      .update({ file_path: null, status: "missing", uploaded_at: null })
       .eq("id", documentId);
 
-    if (error) return { success: false, message: error.message };
+    if (error) return { success: false, message: describeDbError(error) };
 
     revalidatePath(`/jamaah/${jamaahId}`);
     revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { success: false, message: "Gagal menghapus dokumen." };
+  }
+}
+
+export async function rejectDocument(documentId: string, jamaahId: string): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("jamaah_documents")
+      .update({ status: "rejected" })
+      .eq("id", documentId);
+    if (error) return { success: false, message: describeDbError(error) };
+
+    revalidatePath(`/jamaah/${jamaahId}`);
+    revalidatePath("/dashboard");
+    return { success: true };
+  } catch {
+    return { success: false, message: "Gagal menolak dokumen." };
   }
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
 import { getInitials } from "@/lib/format";
+import { getUserRoleLabel } from "@/lib/constants";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,7 +53,7 @@ export function UserMenu({ name, email, role, collapsed }: UserMenuProps) {
               <>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-sidebar-foreground">{name}</p>
-                  <p className="truncate text-xs text-sidebar-foreground/50 capitalize">{role}</p>
+                  <p className="truncate text-xs text-sidebar-foreground/50">{getUserRoleLabel(role)}</p>
                 </div>
                 <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-foreground/40" />
               </>

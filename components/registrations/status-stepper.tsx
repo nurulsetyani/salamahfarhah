@@ -19,7 +19,7 @@ function StepDot({ done, active, index }: { done: boolean; active: boolean; inde
 }
 
 export function StatusStepper({ status }: { status: RegistrationStatus }) {
-  if (status === "batal") {
+  if (status === "cancelled") {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
         <X className="size-4" /> Pendaftaran Dibatalkan

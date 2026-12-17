@@ -4,6 +4,7 @@ import {
   DOCUMENT_STATUS_LABEL,
   OVERALL_STATUS_LABEL,
   PACKAGE_STATUS_LABEL,
+  PAYMENT_RECORD_STATUS_LABEL,
   PAYMENT_STATUS_LABEL,
   REGISTRATION_STATUS_LABEL,
 } from "@/lib/constants";
@@ -11,6 +12,7 @@ import type {
   DocumentStatus,
   OverallStatus,
   PackageStatus,
+  PaymentRecordStatus,
   PaymentStatus,
   RegistrationStatus,
 } from "@/types/database";
@@ -32,30 +34,70 @@ function StatusPill({ label, tone }: { label: string; tone: keyof typeof toneCla
 }
 
 export function DocumentStatusBadge({ status }: { status: DocumentStatus }) {
-  const tone = status === "lengkap" ? "success" : status === "menunggu_verifikasi" ? "warning" : "neutral";
+  const tone =
+    status === "verified"
+      ? "success"
+      : status === "uploaded"
+        ? "warning"
+        : status === "rejected"
+          ? "danger"
+          : "neutral";
   return <StatusPill label={DOCUMENT_STATUS_LABEL[status]} tone={tone} />;
 }
 
+/** Badge kelengkapan dokumen wajib seorang jamaah (ringkasan di daftar jamaah). */
+export function DocumentCompletenessBadge({ complete }: { complete: boolean }) {
+  return complete ? (
+    <StatusPill label="Lengkap" tone="success" />
+  ) : (
+    <StatusPill label="Belum Lengkap" tone="neutral" />
+  );
+}
+
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
-  const tone =
-    status === "lunas" ? "success" : status === "belum_bayar" ? "neutral" : "warning";
+  const tone = status === "paid" ? "success" : status === "unpaid" ? "neutral" : "warning";
   return <StatusPill label={PAYMENT_STATUS_LABEL[status]} tone={tone} />;
+}
+
+export function PaymentRecordStatusBadge({ status }: { status: PaymentRecordStatus }) {
+  const tone = status === "verified" ? "success" : status === "rejected" ? "danger" : "warning";
+  return <StatusPill label={PAYMENT_RECORD_STATUS_LABEL[status]} tone={tone} />;
 }
 
 export function OverallStatusBadge({ status }: { status: OverallStatus }) {
   const tone =
-    status === "selesai" ? "info" : status === "batal" ? "danger" : status === "siap_berangkat" ? "success" : "neutral";
+    status === "selesai" || status === "berangkat"
+      ? "info"
+      : status === "batal"
+        ? "danger"
+        : status === "siap_berangkat"
+          ? "success"
+          : "neutral";
   return <StatusPill label={OVERALL_STATUS_LABEL[status]} tone={tone} />;
 }
 
 export function PackageStatusBadge({ status }: { status: PackageStatus }) {
   const tone =
-    status === "open" ? "success" : status === "full" ? "warning" : status === "closed" ? "danger" : "neutral";
+    status === "open"
+      ? "success"
+      : status === "closed"
+        ? "warning"
+        : status === "completed"
+          ? "info"
+          : "neutral";
   return <StatusPill label={PACKAGE_STATUS_LABEL[status]} tone={tone} />;
 }
 
 export function RegistrationStatusBadge({ status }: { status: RegistrationStatus }) {
   const tone =
-    status === "batal" ? "danger" : status === "selesai" || status === "siap_berangkat" ? "success" : "info";
+    status === "cancelled"
+      ? "danger"
+      : status === "ready" || status === "completed" || status === "departed"
+        ? "success"
+        : status === "documents_incomplete"
+          ? "warning"
+          : status === "draft"
+            ? "neutral"
+            : "info";
   return <StatusPill label={REGISTRATION_STATUS_LABEL[status]} tone={tone} />;
 }

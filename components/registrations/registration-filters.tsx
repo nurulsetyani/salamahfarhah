@@ -46,7 +46,7 @@ export function RegistrationFilters() {
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama jamaah atau paket..."
+          placeholder="Cari nama atau no. HP jamaah..."
           className="pl-9"
         />
       </div>
