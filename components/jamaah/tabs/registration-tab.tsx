@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, Loader2, Package, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CalendarDays, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
-import { createRegistration, updateRegistrationStatus } from "@/lib/actions/registrations";
+import { changePackage, updateRegistrationStatus } from "@/lib/actions/registrations";
 import { REGISTRATION_STATUS_FLOW, REGISTRATION_STATUS_LABEL } from "@/lib/constants";
 import { formatCurrency, formatDateLong } from "@/lib/format";
 import { StatusStepper } from "@/components/registrations/status-stepper";
@@ -26,128 +26,76 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/shared/empty-state";
+import type { JamaahDetailPackage } from "@/lib/queries/jamaah";
 import type { PackageOption } from "@/lib/queries/packages";
 import type { RegistrationStatus } from "@/types/database";
 
 interface RegistrationTabProps {
   jamaahId: string;
-  registration?: {
-    id: string;
-    status: RegistrationStatus;
-    package: { id: string; name: string; code: string; price: number; departure_date: string };
-  };
+  status: RegistrationStatus;
+  currentPackage: JamaahDetailPackage | null;
   availablePackages: PackageOption[];
   documentsComplete: boolean;
   paymentComplete: boolean;
 }
 
-const GATED_STATUSES: RegistrationStatus[] = ["siap_berangkat", "selesai"];
+/** Status yang sebaiknya hanya dipakai bila dokumen lengkap dan pembayaran lunas. */
+const GATED_STATUSES: RegistrationStatus[] = ["ready", "departed", "completed"];
 
 export function RegistrationTab({
   jamaahId,
-  registration,
+  status,
+  currentPackage,
   availablePackages,
   documentsComplete,
   paymentComplete,
 }: RegistrationTabProps) {
   const router = useRouter();
-  const [selectedPackage, setSelectedPackage] = useState<string>("");
+  const [movingOpen, setMovingOpen] = useState(false);
+  const [targetPackage, setTargetPackage] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<RegistrationStatus | null>(null);
 
-  async function handleRegister() {
-    if (!selectedPackage) {
-      toast.error("Pilih paket terlebih dahulu");
+  const otherPackages = availablePackages.filter((p) => p.id !== currentPackage?.id);
+
+  async function handleMove() {
+    if (!targetPackage) {
+      toast.error("Pilih paket tujuan terlebih dahulu");
       return;
     }
     setSubmitting(true);
-    const result = await createRegistration(jamaahId, selectedPackage);
+    const result = await changePackage(jamaahId, targetPackage);
     setSubmitting(false);
     if (!result.success) {
-      toast.error("Gagal mendaftarkan", { description: result.message });
+      toast.error("Gagal memindahkan paket", { description: result.message });
       return;
     }
-    toast.success("Jamaah berhasil didaftarkan ke paket");
+    toast.success("Jamaah dipindahkan ke paket baru");
+    setMovingOpen(false);
+    setTargetPackage("");
     router.refresh();
   }
 
-  function requestStatusChange(status: RegistrationStatus) {
-    const isGated = GATED_STATUSES.includes(status) && (!documentsComplete || !paymentComplete);
+  function requestStatusChange(next: RegistrationStatus) {
+    const isGated = GATED_STATUSES.includes(next) && (!documentsComplete || !paymentComplete);
     if (isGated) {
-      setPendingStatus(status);
+      setPendingStatus(next);
       return;
     }
-    handleStatusChange(status);
+    handleStatusChange(next);
   }
 
-  async function handleStatusChange(status: RegistrationStatus) {
-    if (!registration) return;
-    const result = await updateRegistrationStatus(registration.id, jamaahId, status);
+  async function handleStatusChange(next: RegistrationStatus) {
+    const result = await updateRegistrationStatus(jamaahId, next);
     if (!result.success) {
       toast.error("Gagal memperbarui status", { description: result.message });
       return;
     }
-    toast.success("Status pendaftaran diperbarui");
+    toast.success(next === "cancelled" ? "Pendaftaran dibatalkan" : "Status pendaftaran diperbarui");
     setPendingStatus(null);
-    router.refresh();
-  }
-
-  async function handleCancel() {
-    if (!registration) return;
-    const result = await updateRegistrationStatus(registration.id, jamaahId, "batal");
     setCancelOpen(false);
-    if (!result.success) {
-      toast.error("Gagal membatalkan", { description: result.message });
-      return;
-    }
-    toast.success("Pendaftaran dibatalkan");
     router.refresh();
-  }
-
-  if (!registration) {
-    if (availablePackages.length === 0) {
-      return (
-        <EmptyState
-          icon={Package}
-          title="Belum ada paket tersedia"
-          description="Buka paket umrah baru terlebih dahulu sebelum mendaftarkan jamaah."
-          actionLabel="Kelola Paket Umroh"
-          actionHref="/paket"
-        />
-      );
-    }
-
-    return (
-      <div className="rounded-2xl border border-dashed border-border bg-card/60 p-6">
-        <h3 className="text-[15px] font-semibold text-charcoal-800">Daftarkan ke Paket Umroh</h3>
-        <p className="mt-1 text-sm text-charcoal-500">
-          Jamaah ini belum terdaftar pada paket manapun.
-        </p>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <Select value={selectedPackage} onValueChange={setSelectedPackage}>
-            <SelectTrigger className="w-full sm:max-w-sm">
-              <SelectValue placeholder="Pilih paket umrah" />
-            </SelectTrigger>
-            <SelectContent>
-              {availablePackages.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name} &middot; {formatDateLong(p.departure_date)} &middot; {p.registered}/{p.quota}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            onClick={handleRegister}
-            disabled={submitting}
-            className="bg-maroon-700 text-ivory-50 hover:bg-maroon-600"
-          >
-            {submitting && <Loader2 className="animate-spin" />} Daftarkan
-          </Button>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -158,50 +106,108 @@ export function RegistrationTab({
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-maroon-700/8 text-maroon-700">
               <CalendarDays className="size-[18px]" />
             </div>
-            <div>
-              <Link href={`/paket/${registration.package.id}`} className="text-sm font-semibold text-charcoal-800 hover:text-maroon-700">
-                {registration.package.name}
-              </Link>
-              <p className="mt-0.5 text-xs text-charcoal-400">
-                {registration.package.code} &middot; Berangkat {formatDateLong(registration.package.departure_date)}
-              </p>
-              <p className="mt-1 text-sm font-medium text-charcoal-700">
-                {formatCurrency(registration.package.price)}
-              </p>
-            </div>
+            {currentPackage ? (
+              <div>
+                <Link
+                  href={`/paket/${currentPackage.id}`}
+                  className="text-sm font-semibold text-charcoal-800 hover:text-maroon-700"
+                >
+                  {currentPackage.name}
+                </Link>
+                <p className="mt-0.5 text-xs text-charcoal-400">
+                  {currentPackage.code} &middot;{" "}
+                  {currentPackage.departure_date
+                    ? `Berangkat ${formatDateLong(currentPackage.departure_date)}`
+                    : "Tanggal keberangkatan belum ditentukan"}
+                </p>
+                <p className="mt-1 text-sm font-medium text-charcoal-700">
+                  {formatCurrency(currentPackage.price)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-charcoal-500">Paket tidak dapat dibaca.</p>
+            )}
           </div>
 
-          {registration.status !== "batal" && (
-            <div className="flex items-center gap-2">
-              <Select value={registration.status} onValueChange={(v) => requestStatusChange(v as RegistrationStatus)}>
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {REGISTRATION_STATUS_FLOW.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {REGISTRATION_STATUS_LABEL[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setCancelOpen(true)}
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                aria-label="Batalkan pendaftaran"
-              >
-                <XCircle />
+          <div className="flex flex-wrap items-center gap-2">
+            {otherPackages.length > 0 && status !== "cancelled" && (
+              <Button variant="outline" onClick={() => setMovingOpen(true)}>
+                <ArrowRightLeft /> Pindah Paket
               </Button>
-            </div>
-          )}
+            )}
+            {status === "cancelled" ? (
+              <Button variant="outline" onClick={() => handleStatusChange("registered")}>
+                <RotateCcw /> Aktifkan Kembali
+              </Button>
+            ) : (
+              <>
+                <Select value={status} onValueChange={(v) => requestStatusChange(v as RegistrationStatus)}>
+                  <SelectTrigger className="w-44" aria-label="Status pendaftaran">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REGISTRATION_STATUS_FLOW.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {REGISTRATION_STATUS_LABEL[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setCancelOpen(true)}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  aria-label="Batalkan pendaftaran"
+                >
+                  <XCircle />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="mt-6 border-t border-border pt-6">
-          <StatusStepper status={registration.status} />
+          <StatusStepper status={status} />
         </div>
       </div>
+
+      <Dialog open={movingOpen} onOpenChange={setMovingOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pindah ke paket lain</DialogTitle>
+            <DialogDescription>
+              Riwayat pembayaran tetap tersimpan dan dihitung terhadap harga paket yang baru.
+            </DialogDescription>
+          </DialogHeader>
+          <Select value={targetPackage} onValueChange={setTargetPackage}>
+            <SelectTrigger className="w-full" aria-label="Paket tujuan">
+              <SelectValue placeholder="Pilih paket tujuan" />
+            </SelectTrigger>
+            <SelectContent>
+              {otherPackages.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                  {p.departure_date ? ` · ${formatDateLong(p.departure_date)}` : ""} · {p.registered}/
+                  {p.quota}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMovingOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              onClick={handleMove}
+              disabled={submitting}
+              className="bg-maroon-700 text-ivory-50 hover:bg-maroon-600"
+            >
+              {submitting && <Loader2 className="animate-spin" />} Pindahkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
         <DialogContent>
@@ -215,7 +221,7 @@ export function RegistrationTab({
             <Button variant="outline" onClick={() => setCancelOpen(false)}>
               Tutup
             </Button>
-            <Button variant="destructive" onClick={handleCancel}>
+            <Button variant="destructive" onClick={() => handleStatusChange("cancelled")}>
               <XCircle /> Batalkan Pendaftaran
             </Button>
           </DialogFooter>

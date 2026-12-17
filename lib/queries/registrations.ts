@@ -1,15 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
+import { pickOne, sanitizeSearch } from "@/lib/queries/jamaah";
 import type { RegistrationStatus } from "@/types/database";
 
 export const PAGE_SIZE = 15;
 
+// Di database, pendaftaran = baris jamaah (package_id + registration_status),
+// jadi daftar pendaftaran diambil dari tabel jamaah.
 export interface RegistrationListRow {
   id: string;
   status: RegistrationStatus;
-  registered_at: string;
-  jamaah: { id: string; full_name: string; phone: string };
-  package: { id: string; name: string; departure_date: string };
+  jamaah: { id: string; full_name: string; phone: string | null };
+  package: { id: string; name: string; departure_date: string | null } | null;
 }
 
 export interface ListRegistrationsParams {
@@ -39,37 +41,32 @@ export async function listRegistrations(
   try {
     const supabase = await createClient();
     let query = supabase
-      .from("registrations")
+      .from("jamaah")
       .select(
-        `id, status, registered_at,
-         jamaah:jamaah(id, full_name, phone),
+        `id, full_name, phone, registration_status,
          package:packages(id, name, departure_date)`,
         { count: "exact" },
       )
-      .order("registered_at", { ascending: false });
+      .order("created_at", { ascending: false });
 
     if (params.status && params.status !== "semua") {
-      query = query.eq("status", params.status);
+      query = query.eq("registration_status", params.status);
+    }
+
+    const q = params.search ? sanitizeSearch(params.search) : "";
+    if (q) {
+      query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%`);
     }
 
     const { data, count, error } = await query.range(from, to);
     if (error) throw error;
 
-    let rows = (data ?? []).map((r) => {
-      const jamaah = Array.isArray(r.jamaah) ? r.jamaah[0] : r.jamaah;
-      const pkg = Array.isArray(r.package) ? r.package[0] : r.package;
-      return { ...r, jamaah, package: pkg } as RegistrationListRow;
-    });
-
-    if (params.search) {
-      const q = params.search.trim().toLowerCase();
-      rows = rows.filter(
-        (r) =>
-          r.jamaah.full_name.toLowerCase().includes(q) ||
-          r.package.name.toLowerCase().includes(q) ||
-          r.jamaah.phone.includes(q),
-      );
-    }
+    const rows: RegistrationListRow[] = (data ?? []).map((j) => ({
+      id: j.id,
+      status: j.registration_status,
+      jamaah: { id: j.id, full_name: j.full_name, phone: j.phone },
+      package: pickOne(j.package),
+    }));
 
     const total = count ?? rows.length;
     return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };

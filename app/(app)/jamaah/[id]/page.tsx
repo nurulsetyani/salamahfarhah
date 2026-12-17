@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 
 import { getJamaahDetail } from "@/lib/queries/jamaah";
 import { listPackagesForSelect } from "@/lib/queries/packages";
-import { getCurrentRegistration, getPaymentSummary, getRequiredDocsCompletion } from "@/lib/jamaah-helpers";
+import { getRequiredDocsCompletion } from "@/lib/jamaah-helpers";
 import { JamaahDetailHeader } from "@/components/jamaah/jamaah-detail-header";
 import { OverviewTab } from "@/components/jamaah/tabs/overview-tab";
 import { PersonalTab } from "@/components/jamaah/tabs/personal-tab";
@@ -26,20 +26,15 @@ interface JamaahDetailPageProps {
 export default async function JamaahDetailPage({ params, searchParams }: JamaahDetailPageProps) {
   const { id } = await params;
   const { tab } = await searchParams;
-  const [jamaah, availablePackages] = await Promise.all([
-    getJamaahDetail(id),
-    listPackagesForSelect(),
-  ]);
-
+  const jamaah = await getJamaahDetail(id);
   if (!jamaah) notFound();
 
-  const registration = getCurrentRegistration(jamaah);
+  const availablePackages = await listPackagesForSelect(jamaah.package_id);
   const initialTab = tab && VALID_TABS.includes(tab) ? tab : "overview";
 
   const docs = getRequiredDocsCompletion(jamaah);
   const documentsComplete = docs.completed >= docs.total;
-  const payment = getPaymentSummary(jamaah);
-  const paymentComplete = payment.remaining <= 0 && payment.price > 0;
+  const paymentComplete = jamaah.payment_status === "paid";
 
   return (
     <div className="space-y-6">
@@ -73,7 +68,8 @@ export default async function JamaahDetailPage({ params, searchParams }: JamaahD
         <TabsContent value="pendaftaran" className="mt-5">
           <RegistrationTab
             jamaahId={jamaah.id}
-            registration={registration}
+            status={jamaah.registration_status}
+            currentPackage={jamaah.package}
             availablePackages={availablePackages}
             documentsComplete={documentsComplete}
             paymentComplete={paymentComplete}

@@ -12,7 +12,7 @@ export const packageSchema = z
     return_date: z.string().min(1, "Tanggal kepulangan wajib diisi"),
     price: z.coerce.number().positive("Harga harus lebih dari 0"),
     quota: z.coerce.number().int().positive("Kuota harus lebih dari 0"),
-    status: z.enum(["draft", "open", "full", "closed"]),
+    status: z.enum(["draft", "open", "closed", "completed"]),
   })
   .refine((data) => new Date(data.return_date) > new Date(data.departure_date), {
     message: "Tanggal kepulangan harus setelah tanggal keberangkatan",
@@ -24,7 +24,8 @@ export type PackageFormValues = z.infer<typeof packageSchema>;
 export const paymentSchema = z.object({
   payment_date: z.string().min(1, "Tanggal pembayaran wajib diisi"),
   amount: z.coerce.number().positive("Jumlah pembayaran harus lebih dari 0"),
-  payment_method: z.enum(["cash", "transfer", "lainnya"]),
+  payment_method: z.enum(["cash", "bank_transfer", "other"]),
+  reference_number: z.string().optional(),
   notes: z.string().optional(),
 });
 

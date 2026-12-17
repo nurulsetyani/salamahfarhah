@@ -21,14 +21,24 @@ Tambah Jamaah → Pilih Paket Umroh → Upload Dokumen → Catat Pembayaran → 
 npm install
 ```
 
-### 2. Siapkan project Supabase
+### 2. Database Supabase
 
-1. Buat project baru di [supabase.com](https://supabase.com).
-2. Buka **SQL Editor**, jalankan seluruh isi [`supabase/schema.sql`](supabase/schema.sql). Ini akan membuat:
-   - Semua tabel (`profiles`, `jamaah`, `packages`, `registrations`, `documents`, `payments`)
-   - Row Level Security (hanya user yang login/`authenticated` dapat mengakses data)
-   - Bucket Storage privat `jamaah-documents` untuk file dokumen jamaah
-   - Trigger otomatis yang membuat baris `profiles` setiap kali ada user baru mendaftar
+Aplikasi ini memakai project Supabase **salamahfarhah**, yang skemanya sudah lengkap
+(jamaah, paket, dokumen, pembayaran, hotel, maskapai, manifest, keuangan, dll.).
+Hal penting dari skema tersebut:
+
+- **Pendaftaran = baris jamaah.** Setiap jamaah terikat langsung ke satu paket
+  (`jamaah.package_id`), dan tahapannya disimpan di `jamaah.registration_status`.
+- **Dokumen** ada di tabel `jamaah_documents` (bucket Storage `jamaah-documents`).
+  Dokumen wajib: KTP, Paspor, Pas Foto.
+- **Pembayaran** baru dicatat dengan status `pending`; hanya yang `verified` dihitung.
+  Kolom `jamaah.payment_status` (`unpaid`/`partial`/`paid`) dihitung otomatis oleh trigger.
+- **Peran akun** (`profiles.role`): `super_admin`, `admin`, `finance`, `tour_leader`,
+  `package_manager`. Row Level Security membatasi akses per peran — mengubah data jamaah,
+  dokumen, dan paket butuh peran `admin`/`super_admin`.
+
+> `supabase/schema.sql` adalah skema lama versi MVP dan **tidak** sesuai dengan database ini.
+> Jangan dijalankan ke project salamahfarhah.
 
 ### 3. Salin kredensial ke `.env.local`
 
@@ -45,7 +55,7 @@ Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` dari **Projec
 Karena ini sistem internal, pendaftaran akun dilakukan lewat Supabase, bukan lewat halaman publik:
 
 1. Di dashboard Supabase, buka **Authentication → Users → Add user**, buat user dengan email & password.
-2. Baris di tabel `profiles` akan otomatis terbuat (lewat trigger) dengan role default `staff`.
+2. Baris di tabel `profiles` akan otomatis terbuat (lewat trigger) dengan role default `tour_leader`.
 3. Untuk menjadikannya `admin`, jalankan di SQL Editor:
    ```sql
    update public.profiles set role = 'admin' where email = 'email-staf@contoh.com';
@@ -68,7 +78,7 @@ app/
     dashboard/
     jamaah/            List, tambah, detail (tab: overview/data/dokumen/pendaftaran/pembayaran), edit
     paket/             List, tambah, detail (daftar registran), edit
-    pendaftaran/       List global semua pendaftaran
+    pendaftaran/       List global status pendaftaran semua jamaah
     pengaturan/        Profil & ubah kata sandi
 components/
   ui/                  Komponen shadcn/ui

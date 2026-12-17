@@ -33,12 +33,12 @@ import { FormField } from "@/components/shared/form-field";
 import { cn } from "@/lib/utils";
 
 export function AddPaymentDialog({
-  registrationId,
   jamaahId,
+  packageId,
   remaining,
 }: {
-  registrationId: string;
   jamaahId: string;
+  packageId: string;
   remaining: number;
 }) {
   const router = useRouter();
@@ -54,18 +54,18 @@ export function AddPaymentDialog({
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       payment_date: new Date().toISOString().slice(0, 10),
-      payment_method: "transfer",
+      payment_method: "bank_transfer",
       amount: remaining > 0 ? remaining : undefined,
     },
   });
 
   async function onSubmit(values: PaymentFormValues) {
-    const result = await addPayment(registrationId, jamaahId, values);
+    const result = await addPayment(jamaahId, packageId, values);
     if (!result.success) {
       toast.error("Gagal mencatat pembayaran", { description: result.message });
       return;
     }
-    toast.success("Pembayaran berhasil dicatat");
+    toast.success("Pembayaran dicatat", { description: "Menunggu verifikasi sebelum dihitung lunas." });
     reset();
     setOpen(false);
     router.refresh();
@@ -81,7 +81,10 @@ export function AddPaymentDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Catat Pembayaran</DialogTitle>
-          <DialogDescription>Masukkan detail pembayaran yang diterima dari jamaah.</DialogDescription>
+          <DialogDescription>
+            Masukkan detail pembayaran dari jamaah. Pembayaran baru berstatus &ldquo;Menunggu Verifikasi&rdquo;
+            sampai diverifikasi.
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -119,6 +122,10 @@ export function AddPaymentDialog({
                 </Select>
               )}
             />
+          </FormField>
+
+          <FormField label="No. Referensi" htmlFor="reference_number" error={errors.reference_number?.message}>
+            <Input id="reference_number" placeholder="Opsional, mis. no. bukti transfer" {...register("reference_number")} />
           </FormField>
 
           <FormField label="Catatan" htmlFor="notes" error={errors.notes?.message}>

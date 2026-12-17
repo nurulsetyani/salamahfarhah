@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  let user = { name: "Staf Safar Tour", email: "staf@safartour.com", role: "staff" };
+  let user = { name: "Staf Safar Tour", email: "staf@safartour.com", role: "admin" };
 
   try {
     const supabase = await createClient();
@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       user = {
         name: profile?.full_name ?? authUser.email ?? "Staf",
         email: profile?.email ?? authUser.email ?? "",
-        role: profile?.role ?? "staff",
+        role: profile?.role ?? "tour_leader",
       };
     }
   } catch {

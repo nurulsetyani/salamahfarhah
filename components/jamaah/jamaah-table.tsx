@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Eye, Pencil, UserRound } from "lucide-react";
 
 import type { JamaahRow } from "@/lib/queries/jamaah";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import { getInitials } from "@/lib/format";
 import {
-  DocumentStatusBadge,
+  DocumentCompletenessBadge,
   OverallStatusBadge,
   PaymentStatusBadge,
 } from "@/components/shared/status-badge";
@@ -22,7 +22,6 @@ import {
 function JamaahAvatar({ row }: { row: JamaahRow }) {
   return (
     <Avatar className="size-9 border border-border">
-      {row.photo_url && <AvatarImage src={row.photo_url} alt={row.full_name} />}
       <AvatarFallback className="bg-maroon-700/8 text-xs font-semibold text-maroon-700">
         {getInitials(row.full_name) || <UserRound className="size-4" />}
       </AvatarFallback>
@@ -59,11 +58,11 @@ export function JamaahTable({ rows }: { rows: JamaahRow[] }) {
                     </span>
                   </Link>
                 </TableCell>
-                <TableCell className="tabular-nums text-charcoal-500">{row.passport_number}</TableCell>
-                <TableCell className="tabular-nums text-charcoal-500">{row.phone}</TableCell>
+                <TableCell className="tabular-nums text-charcoal-500">{row.passport_number ?? "—"}</TableCell>
+                <TableCell className="tabular-nums text-charcoal-500">{row.phone ?? "—"}</TableCell>
                 <TableCell className="text-charcoal-500">{row.package_name ?? "—"}</TableCell>
                 <TableCell>
-                  <DocumentStatusBadge status={row.documentStatus === "lengkap" ? "lengkap" : "belum_upload"} />
+                  <DocumentCompletenessBadge complete={row.documentStatus === "lengkap"} />
                 </TableCell>
                 <TableCell>
                   <PaymentStatusBadge status={row.paymentStatus} />
@@ -103,10 +102,10 @@ export function JamaahTable({ rows }: { rows: JamaahRow[] }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-charcoal-800">{row.full_name}</p>
               <p className="mt-0.5 truncate text-xs text-charcoal-400">
-                {row.passport_number} &middot; {row.package_name ?? "Belum ada paket"}
+                {row.passport_number ?? "Paspor belum diisi"} &middot; {row.package_name ?? "—"}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <DocumentStatusBadge status={row.documentStatus === "lengkap" ? "lengkap" : "belum_upload"} />
+                <DocumentCompletenessBadge complete={row.documentStatus === "lengkap"} />
                 <PaymentStatusBadge status={row.paymentStatus} />
                 <OverallStatusBadge status={row.overallStatus} />
               </div>

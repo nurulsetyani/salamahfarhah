@@ -1,47 +1,57 @@
-// Tipe data inti Safar Tour — selaras dengan supabase/schema.sql
-// Diperbarui manual (bukan hasil `supabase gen types`) agar tetap ringkas untuk MVP.
+// Tipe data inti Safar Tour — selaras dengan database Supabase "salamahfarhah".
+// Diperbarui manual (bukan hasil `supabase gen types`) dan hanya memuat kolom yang dipakai aplikasi.
+//
+// Model data: setiap jamaah terikat langsung ke satu paket (jamaah.package_id), sehingga
+// "pendaftaran" = baris jamaah itu sendiri beserta registration_status-nya.
 
-export type UserRole = "admin" | "staff";
-export type Gender = "L" | "P";
-export type PackageStatus = "draft" | "open" | "full" | "closed";
+export type UserRole = "super_admin" | "admin" | "finance" | "tour_leader" | "package_manager";
+export type Gender = "male" | "female";
+export type PackageStatus = "draft" | "open" | "closed" | "completed";
 export type RegistrationStatus =
-  | "terdaftar"
-  | "dokumen"
-  | "pembayaran"
-  | "siap_berangkat"
-  | "selesai"
-  | "batal";
-export type DocumentType = "ktp" | "passport" | "kk" | "photo" | "lainnya";
-export type DocumentStatus = "belum_upload" | "menunggu_verifikasi" | "lengkap";
-export type PaymentMethod = "cash" | "transfer" | "lainnya";
+  | "draft"
+  | "registered"
+  | "documents_incomplete"
+  | "ready"
+  | "departed"
+  | "completed"
+  | "cancelled";
+export type DocumentType = "ktp" | "passport" | "photo" | "marriage_certificate" | "other";
+export type DocumentStatus = "missing" | "uploaded" | "verified" | "rejected";
+export type PaymentMethod = "cash" | "bank_transfer" | "other";
+export type PaymentRecordStatus = "pending" | "verified" | "rejected";
+/** Status pelunasan jamaah — dihitung otomatis oleh trigger database dari pembayaran terverifikasi. */
+export type PaymentStatus = "unpaid" | "partial" | "paid";
 
 export interface Profile {
   id: string;
   full_name: string;
   email: string;
+  phone: string | null;
   role: UserRole;
   created_at: string;
 }
 
 export interface Jamaah {
   id: string;
+  package_id: string;
   full_name: string;
   gender: Gender;
-  date_of_birth: string;
-  place_of_birth: string;
-  nik: string;
-  phone: string;
+  birth_date: string | null;
+  birth_place: string | null;
+  nik: string | null;
+  phone: string | null;
   email: string | null;
-  address: string;
-  photo_url: string | null;
-  passport_number: string;
-  passport_issue_date: string | null;
-  passport_expiry_date: string | null;
-  passport_issuing_location: string | null;
-  emergency_contact_name: string;
-  emergency_contact_relationship: string;
-  emergency_contact_phone: string;
-  created_by: string | null;
+  address: string | null;
+  passport_number: string | null;
+  passport_issued_date: string | null;
+  passport_expiry: string | null;
+  passport_issued_city: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_relation: string | null;
+  emergency_contact_phone: string | null;
+  registration_status: RegistrationStatus;
+  payment_status: PaymentStatus;
+  notes: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -50,9 +60,11 @@ export interface Package {
   id: string;
   name: string;
   code: string;
-  departure_date: string;
-  return_date: string;
-  duration: number;
+  description: string | null;
+  departure_date: string | null;
+  return_date: string | null;
+  duration_days: number | null;
+  duration_nights: number | null;
   price: number;
   quota: number;
   status: PackageStatus;
@@ -60,17 +72,7 @@ export interface Package {
   updated_at: string;
 }
 
-export interface Registration {
-  id: string;
-  jamaah_id: string;
-  package_id: string;
-  status: RegistrationStatus;
-  registered_at: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface Document {
+export interface JamaahDocument {
   id: string;
   jamaah_id: string;
   document_type: DocumentType;
@@ -83,36 +85,17 @@ export interface Document {
 
 export interface Payment {
   id: string;
-  registration_id: string;
+  jamaah_id: string;
+  package_id: string;
   amount: number;
   payment_date: string;
   payment_method: PaymentMethod;
+  reference_number: string | null;
+  status: PaymentRecordStatus;
   notes: string | null;
   created_by: string | null;
   created_at: string;
 }
 
-// ---- Tipe gabungan (join) yang sering dipakai di UI ----
-
-export interface RegistrationWithPackage extends Registration {
-  package: Package;
-}
-
-export interface RegistrationWithJamaah extends Registration {
-  jamaah: Jamaah;
-}
-
-export interface JamaahWithRelations extends Jamaah {
-  registrations: RegistrationWithPackage[];
-  documents: Document[];
-}
-
-export interface RegistrationDetail extends Registration {
-  package: Package;
-  jamaah: Jamaah;
-  payments: Payment[];
-}
-
-// Status turunan yang dihitung di client (bukan kolom database)
-export type OverallStatus = "aktif" | "siap_berangkat" | "selesai" | "batal";
-export type PaymentStatus = "belum_bayar" | "dp" | "sebagian" | "lunas";
+// Status turunan yang dihitung di aplikasi (bukan kolom database)
+export type OverallStatus = "aktif" | "siap_berangkat" | "berangkat" | "selesai" | "batal";

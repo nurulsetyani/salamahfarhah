@@ -12,7 +12,12 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
-export function formatDate(value: string | Date, opts?: Intl.DateTimeFormatOptions): string {
+/** Tanggal kosong (kolom nullable di database) ditampilkan sebagai "—". */
+export function formatDate(
+  value: string | Date | null | undefined,
+  opts?: Intl.DateTimeFormatOptions,
+): string {
+  if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
@@ -22,12 +27,12 @@ export function formatDate(value: string | Date, opts?: Intl.DateTimeFormatOptio
   }).format(date);
 }
 
-export function formatDateLong(value: string | Date): string {
+export function formatDateLong(value: string | Date | null | undefined): string {
   return formatDate(value, { day: "numeric", month: "long", year: "numeric" });
 }
 
 export function daysUntil(value: string | Date): number {
-  const date = typeof value === "string" ? new Date(value) : value;
+  const date = typeof value === "string" ? new Date(value) : new Date(value);
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   date.setHours(0, 0, 0, 0);
