@@ -11,8 +11,8 @@
    ===================================================================== */
 
 :root {
-  --font-display: var(--font-fraunces);
-  --font-sans: var(--font-jakarta);
+  --font-display: "Fraunces Variable";
+  --font-sans: "Plus Jakarta Sans Variable";
 
   /* Maroon — warna utama brand */
   --maroon-950: #2c0810;
